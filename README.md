@@ -61,7 +61,9 @@ Property Inspection AI is a web app. You upload room photos or a phone walkthrou
 
 The video below is the heart of the product. On the left is the walkthrough. On the right the coverage map fills in as the camera moves: green is inspectable, amber is seen from too far or at too steep an angle, red is not seen.
 
-▶️ **Video:** [Live 2D coverage map for a 22-second walkthrough. Purple squares are the keyframes sent to the AI models.](docs/media/02-live-2d-coverage-map-building-up.mp4)
+![Live 2D coverage map for a 22-second walkthrough. Purple squares are the keyframes sent to the AI models.](docs/media/02-live-2d-coverage-map-building-up.gif)
+
+*Live 2D coverage map for a 22-second walkthrough. Purple squares are the keyframes sent to the AI models.* ([full-quality video](docs/media/02-live-2d-coverage-map-building-up.mp4))
 
 ---
 
@@ -90,7 +92,9 @@ Gemini 3.8 Flash looks at the frame and returns the room type and the components
 
 PaliGemma 2 is Google's open vision-language model. We fine-tuned it on our own labelled video frames, so it knows what *our* defects look like: a scratched door, a discoloured ceiling, a cracked floor tile. Section 4 explains how.
 
-▶️ **Video:** [Defect detection on every frame of the walkthrough video. Each box carries the name of the defect.](docs/media/04-defect-detections-on-the-walkthrough-video.mp4)
+![Defect detection on every frame of the walkthrough video. Each box carries the name of the defect.](docs/media/04-defect-detections-on-the-walkthrough-video.gif)
+
+*Defect detection on every frame of the walkthrough video. Each box carries the name of the defect.* ([full-quality video](docs/media/04-defect-detections-on-the-walkthrough-video.mp4))
 
 ### Step 3 — Gemma 4 double-checks each box
 
@@ -162,25 +166,37 @@ A list of defects says what was found. It does not say what was **never looked a
 
 **1. Depth for every frame.** Depth Anything 3 estimates a depth map and a camera pose for each frame of an ordinary phone video. No LiDAR and no special app.
 
-▶️ **Video:** [Video frame, raw depth, and the filtered depth that goes into the 3D model.](docs/media/09-depth-anything-3-depth-maps.mp4)
+![Video frame, raw depth, and the filtered depth that goes into the 3D model.](docs/media/09-depth-anything-3-depth-maps.gif)
+
+*Video frame, raw depth, and the filtered depth that goes into the 3D model.* ([full-quality video](docs/media/09-depth-anything-3-depth-maps.mp4))
 
 **2. An independent check of the camera path.** We do not take the camera poses on trust. OpenCV matches SIFT features between frames and estimates the motion again with MAGSAC. Each pose is marked VALID, REFINED, UNCHECKED or LOW-CONF. Frames whose pose jumps are left out of the 3D model.
 
-▶️ **Video:** [Tracked features, depth, feature matches, camera path, occupancy grid and navigation map for each frame.](docs/media/10-slam-diagnostic-view.mp4)
+![Tracked features, depth, feature matches, camera path, occupancy grid and navigation map for each frame.](docs/media/10-slam-diagnostic-view.gif)
+
+*Tracked features, depth, feature matches, camera path, occupancy grid and navigation map for each frame.* ([full-quality video](docs/media/10-slam-diagnostic-view.mp4))
 
 **3. A clean 3D model.** The depth maps are fused into a surface (TSDF). Walls, floor and ceiling are fitted as planes, doors and openings are found, and the result is exported as a GLB model and a floor plan in PNG and SVG.
 
 It starts with the walk itself. As the phone moves, every frame is tracked, and the camera path and the room's points build a top-down map.
 
-▶️ **Video:** [Step 1, the input: the phone video on the left, the live SLAM map and camera path on the right.](docs/media/11-phone-video-beside-the-live-slam.mp4)
+![Step 1, the input: the phone video on the left, the live SLAM map and camera path on the right.](docs/media/11-phone-video-beside-the-live-slam.gif)
+
+*Step 1, the input: the phone video on the left, the live SLAM map and camera path on the right.* ([full-quality video](docs/media/11-phone-video-beside-the-live-slam.mp4))
 
 From the same 20-second walk we build two views of the room: a photoreal view (Gaussian splats) and a clean, solid 3D model.
 
-▶️ **Video:** ["X-ray scan": the same room rebuilt as a clean, solid 3D model.](docs/media/12-the-photoreal-view-is-rebuilt-as.mp4)
+!["X-ray scan": the same room rebuilt as a clean, solid 3D model.](docs/media/12-the-photoreal-view-is-rebuilt-as.gif)
 
-▶️ **Video:** [Both views follow the phone's exact camera path. Left: photoreal view. Right: 3D model.](docs/media/13-photoreal-view-and-3d-model-on.mp4)
+*"X-ray scan": the same room rebuilt as a clean, solid 3D model.* ([full-quality video](docs/media/12-the-photoreal-view-is-rebuilt-as.mp4))
 
-▶️ **Video:** [Both views can turn freely, not only where the phone pointed. Away from the phone's path the photoreal view breaks up; the 3D model stays solid. That is why the inspection is pinned to the 3D model.](docs/media/14-looking-around-freely-in-both-views.mp4)
+![Both views follow the phone's exact camera path. Left: photoreal view. Right: 3D model.](docs/media/13-photoreal-view-and-3d-model-on.gif)
+
+*Both views follow the phone's exact camera path. Left: photoreal view. Right: 3D model.* ([full-quality video](docs/media/13-photoreal-view-and-3d-model-on.mp4))
+
+![Both views can turn freely, not only where the phone pointed. Away from the phone's path the photoreal view breaks up; the 3D model stays solid. That is why the inspection is pinned to the 3D model.](docs/media/14-looking-around-freely-in-both-views.gif)
+
+*Both views can turn freely, not only where the phone pointed. Away from the phone's path the photoreal view breaks up; the 3D model stays solid. That is why the inspection is pinned to the 3D model.* ([full-quality video](docs/media/14-looking-around-freely-in-both-views.mp4))
 
 **4. Coverage, in 10 cm cells.** Every 10 cm of wall, floor and ceiling is given a state:
 
@@ -200,31 +216,41 @@ The result is a room you can open in a browser and walk through. These clips are
 
 #### 🚶 Walk the phone's path
 
-▶️ **Video:** [Walking the phone's path in the twin](docs/media/16-walking-the-phone-s-path-in.mp4)
+![Walking the phone's path in the twin](docs/media/16-walking-the-phone-s-path-in.gif)
+
+*Walking the phone's path in the twin* ([full-quality video](docs/media/16-walking-the-phone-s-path-in.mp4))
 
 Replay the inspection from inside the room. The photoreal splats are drawn over the 3D mesh, and a mini-map shows where you are.
 
 #### 👀 Free look
 
-▶️ **Video:** [Looking in every direction](docs/media/17-looking-in-every-direction.mp4)
+![Looking in every direction](docs/media/17-looking-in-every-direction.gif)
+
+*Looking in every direction* ([full-quality video](docs/media/17-looking-in-every-direction.mp4))
 
 Look in every direction, not only where the phone pointed. A reviewer can turn to the wall the inspector walked past.
 
 #### 🩷 Seen vs. inferred
 
-▶️ **Video:** [Inferred surfaces shown in pink](docs/media/18-inferred-surfaces-shown-in-pink.mp4)
+![Inferred surfaces shown in pink](docs/media/18-inferred-surfaces-shown-in-pink.gif)
+
+*Inferred surfaces shown in pink* ([full-quality video](docs/media/18-inferred-surfaces-shown-in-pink.mp4))
 
 One key shows what no frame saw. Surfaces that were filled in to complete the room are painted pink, so nobody mistakes a guess for evidence.
 
 #### 🏷️ Labels
 
-▶️ **Video:** [Faces coloured by room element](docs/media/19-faces-coloured-by-room-element.mp4)
+![Faces coloured by room element](docs/media/19-faces-coloured-by-room-element.gif)
+
+*Faces coloured by room element* ([full-quality video](docs/media/19-faces-coloured-by-room-element.mp4))
 
 Every face is coloured by its room-model element: walls, floor, ceiling, doors, furniture.
 
 #### 🎯 Click to identify
 
-▶️ **Video:** [Clicking an object shows its details](docs/media/20-clicking-an-object-shows-its-details.mp4)
+![Clicking an object shows its details](docs/media/20-clicking-an-object-shows-its-details.gif)
+
+*Clicking an object shows its details* ([full-quality video](docs/media/20-clicking-an-object-shows-its-details.mp4))
 
 Click anything under the crosshair to get its name, its element in the room model, how much of its surface was seen, and its distance.
 
@@ -433,7 +459,7 @@ Python does not have to be installed first: `uv` downloads the versions it needs
 ### Step 1 — Get the code
 
 ```
-git clone <repository URL> xcore-property-inspection
+git clone https://github.com/janithaDassanayake/Xcore_property_inspection_final.git xcore-property-inspection
 cd xcore-property-inspection
 ```
 
@@ -491,6 +517,8 @@ app\venv\Scripts\hf.exe download google/paligemma2-3b-pt-448
 set HF_HOME=%CD%\app\weights\huggingface
 app\venv\Scripts\hf.exe download depth-anything/DA3-BASE
 ```
+
+Gemma 4 (the two `.gguf` files) is downloaded from its Hugging Face page, and llama.cpp from its GitHub releases page (the Windows build for CUDA 12, together with its CUDA runtime DLLs).
 
 After this the app uses all four models from these folders, offline.
 
