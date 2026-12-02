@@ -21,6 +21,3 @@ detector/hf_cache/
 # Sample videos (one is larger than GitHub's 100 MB file limit)
 sample_videos/*
 !sample_videos/.gitkeep
-
-# Fine-tuned PaliGemma 2 adapter weights (shared on Google Drive, see README Step 3)
-detector/models/**/*.safetensors
