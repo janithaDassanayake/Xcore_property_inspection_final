@@ -21,3 +21,4 @@ detector/hf_cache/
 # Sample videos (one is larger than GitHub's 100 MB file limit)
 sample_videos/*
 !sample_videos/.gitkeep
+!sample_videos/00002.mp4
