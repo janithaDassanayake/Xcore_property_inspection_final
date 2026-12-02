@@ -1,0 +1,78 @@
+{
+  "model": "google/paligemma2-3b-pt-448",
+  "classes": [
+    "door scratch",
+    "ceiling discoloration",
+    "floor tile discoloration",
+    "wall discoloration",
+    "window hole",
+    "floor tile crack",
+    "wall surface damage",
+    "ceiling surface damage",
+    "door surface damage",
+    "wall hole"
+  ],
+  "class_grade": {
+    "ceiling discoloration": "C",
+    "ceiling surface damage": "C",
+    "floor tile discoloration": "C",
+    "floor tile crack": "C",
+    "door surface damage": "B",
+    "door scratch": "B",
+    "window hole": "B",
+    "wall surface damage": "B",
+    "wall hole": "B",
+    "wall discoloration": "B"
+  },
+  "grades": {
+    "A": "No defects",
+    "B": "Moderate defects",
+    "C": "Heavy defects - more work needed",
+    "D": "Severe defects - major repair needed",
+    "E": "Critical defects - not fit for use as it is"
+  },
+  "class_keys": {
+    "door scratch": [
+      "door",
+      "scratch"
+    ],
+    "ceiling discoloration": [
+      "ceiling",
+      "discoloration"
+    ],
+    "floor tile discoloration": [
+      "floor_tile",
+      "discoloration"
+    ],
+    "wall discoloration": [
+      "wall",
+      "discoloration"
+    ],
+    "window hole": [
+      "window",
+      "hole"
+    ],
+    "floor tile crack": [
+      "floor_tile",
+      "crack"
+    ],
+    "wall surface damage": [
+      "wall",
+      "surface_damage"
+    ],
+    "ceiling surface damage": [
+      "ceiling",
+      "surface_damage"
+    ],
+    "door surface damage": [
+      "door",
+      "surface_damage"
+    ],
+    "wall hole": [
+      "wall",
+      "hole"
+    ]
+  },
+  "ref_side": 1920,
+  "tile": 800
+}

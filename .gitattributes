@@ -1,0 +1,13 @@
+* text=auto
+
+# Windows launchers must keep CRLF line endings
+*.bat text eol=crlf
+
+*.safetensors binary
+*.whl binary
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.mov binary
+*.glb binary
+*.ply binary

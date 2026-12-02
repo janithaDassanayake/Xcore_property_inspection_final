@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property Inspection AI</title>
+<meta name="description" content="AI property inspection: Gemini + PaliGemma 2 + Gemma 4 E4B, rule engine, and Depth Anything 3 SLAM 3D models.">
+<script>
+  // Theme before first paint (stored choice wins over prefers-color-scheme).
+  (function () { try { var t = localStorage.getItem("pi_theme"); document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light"); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Inter loads without blocking rendering / scripts (falls back to system fonts offline). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="/static/styles.css?v=13">
+<link rel="stylesheet" href="/static/theme.css?v=2">
+<link rel="stylesheet" href="/static/grade_ui.css?v=1">
+<link rel="stylesheet" href="/static/analysis.css?v=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M8 15.5 16 9l8 6.5V24H8z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='m12.5 18.5 2.5 2.5 4.5-5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7.5 6.5H4.5A2 2 0 0 0 2.5 8.5v9a2 2 0 0 0 2 2h15a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="m8.5 14 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M3 7h18M6 7l-3 7a4 4 0 0 0 6 0zM18 7l-3 7a4 4 0 0 0 6 0z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1"/></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-refer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></symbol>
+<symbol id="i-plus"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 13 3 3 0 0 0 6 19z"/></symbol>
+    <symbol id="i-rules" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <aside class="sidebar" aria-label="Main navigation">
+    <a class="brand" href="#/dashboard" aria-label="Property Inspection AI - dashboard">
+      <span class="brand-mark"><svg><use href="#i-home"/></svg></span>
+      <span><span class="brand-name">Property Inspection AI</span><br><span class="brand-sub">Defects · Risk · 3D</span></span>
+    </a>
+    <nav class="nav">
+      <div class="nav-label">Workspace</div>
+      <a class="navlink" id="nav-dashboard" href="#/dashboard"><svg><use href="#i-dash"/></svg>Dashboard</a>
+      <a class="navlink" id="nav-inspect" href="#/inspect"><svg><use href="#i-camera"/></svg>New inspection<span class="live" id="nav-inspect-live" hidden title="Inspection running"></span></a>
+      <a class="navlink" id="nav-walkthroughs" href="#/walkthroughs"><svg><use href="#i-video"/></svg>Video walkthroughs<span class="count" id="nav-walk-count"></span><span class="live" id="nav-walk-live" hidden title="Walkthrough processing"></span></a>
+      <div class="nav-label">System</div>
+      <a class="navlink" id="nav-settings" href="#/settings"><svg><use href="#i-gear"/></svg>Models &amp; settings<span class="warn-dot" id="nav-settings-warn" hidden title="Gemini key missing"></span></a>
+    </nav>
+    <div class="side-foot">
+      <label id="key-box" class="keybox" hidden>API key
+        <input id="api-key" type="password" autocomplete="off" placeholder="Paste API key" spellcheck="false">
+      </label>
+      <div class="status" aria-live="polite">
+        <div class="status-head"><b>System status</b><span id="health" class="health" title="Backend status">checking…</span></div>
+        <ul class="models" id="models"></ul>
+        <div class="vram" id="vram" hidden><div class="row"><span id="gpu-name">GPU</span><span id="vram-txt"></span></div><div class="meter"><i id="vram-bar"></i></div></div>
+        <div class="queue-line"><span id="queue-txt">Queue —</span><a href="/docs" target="_blank" rel="noopener">API docs</a></div>
+      </div>
+      <div class="side-actions">
+        <button id="theme-btn" class="icon-btn" type="button" aria-label="Switch colour theme"><svg><use href="#i-moon"/></svg><span>Dark</span></button>
+        <span class="side-meta">Local GPU + Gemini</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <div id="gemini-banner" class="banner" hidden role="status">
+      <span class="b-ico"><svg><use href="#i-key"/></svg></span>
+      <span><b>Gemini API key needed.</b> Gemini identifies the room, writes the summary and answers questions. Add your key once &mdash; it stays in the <code>.env</code> file on this PC.</span>
+      <a class="btn" href="#/settings">Add key</a>
+    </div>
+    <div id="error" class="error" hidden role="alert" style="max-width:1320px;margin:0 auto 16px"></div>
+
+    <!-- ================= DASHBOARD ================= -->
+    <section class="view" id="view-dashboard" hidden>
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">Portfolio overview</div>
+          <h1>Dashboard</h1>
+          <p>Condition grade, risk decision and repair exposure across every inspected property — photo inspections and video walkthroughs.</p>
+        </div>
+        <div class="actions">
+          <button id="pf-refresh" class="ghost" type="button"><svg><use href="#i-refresh"/></svg>Refresh</button>
+          <a class="btn" href="#/inspect"><svg><use href="#i-plus"/></svg>New inspection</a>
+        </div>
+      </div>
+      <div class="card flow-card">
+        <div class="card-head"><h2>AI pipeline</h2><span class="sub">Same models for photos and videos · live status</span></div>
+        <div class="flow" id="flow"></div>
+      </div>
+      <div id="pf-err" class="error" hidden></div>
+      <div class="kpis big" id="pf-kpis"></div>
+      <div class="grid-3">
+        <div class="card"><div class="card-head"><h2>Condition grade</h2><span class="sub">A (best) → E</span></div><div class="gbars" id="pf-grades"></div></div>
+        <div class="card"><div class="card-head"><h2>Risk level</h2></div><div id="pf-risk"></div></div>
+        <div class="card"><div class="card-head"><h2>Underwriting decisions</h2></div><div class="dec-bars" id="pf-dec"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Recent inspections</h2><a href="#/inspect" class="small">New inspection →</a></div>
+        <div class="tbl-wrap inset"><table class="tbl" style="min-width:760px"><thead><tr><th>Grade</th><th>Room / image</th><th>Property</th><th>Findings</th><th>Decision</th><th>Integrity</th><th>Date</th></tr></thead>
+          <tbody id="recent-rows"><tr><td colspan="7" class="empty-state">Loading…</td></tr></tbody></table></div>
+      </div>
+      <div>
+        <div class="card-head"><h2>Video walkthroughs</h2><a href="#/walkthroughs" class="small">All walkthroughs →</a></div>
+        <div class="wcards" id="dash-walks"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>All records</h2><span class="sub">Click a column to sort · click a row to open</span></div>
+        <div class="tbl-wrap inset scroll"><table class="tbl pf"><thead id="pf-head"></thead><tbody id="pf-rows"></tbody></table></div>
+      </div>
+      <p class="muted small" id="pf-bq-line" hidden>Rows also stream to BigQuery<span id="pf-bq"></span>.</p>
+    </section>
+
+    <!-- ================= NEW INSPECTION ================= -->
+    <section class="view" id="view-inspect" hidden>
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">Photo inspection</div>
+          <h1>New inspection</h1>
+          <p>Upload a room photo. The AI pipeline locates and verifies visible defects, then grades the property for insurance and lending.</p>
+        </div>
+      </div>
+      <div id="inspect-run-slot"></div>
+      <div class="card">
+        <div class="pipeline" aria-label="How it works">
+          <div class="pstep"><div class="dot"><svg><use href="#i-scan"/></svg></div><b>Scene</b><span>Room &amp; visible components</span><em class="model">Gemini 3.8 Flash</em></div>
+          <div class="pstep"><div class="dot"><svg><use href="#i-target"/></svg></div><b>Locate</b><span>Candidate defect boxes</span><em class="model">PaliGemma 2</em></div>
+          <div class="pstep"><div class="dot"><svg><use href="#i-check"/></svg></div><b>Verify</b><span>Full-res crop vs look-alikes</span><em class="model">Gemma 4 E4B</em></div>
+          <div class="pstep"><div class="dot"><svg><use href="#i-scale"/></svg></div><b>Risk</b><span>Grade A–E, perils, repair cost, valuation, decision</span><em class="model">Rule engine</em></div>
+          <div class="pstep"><div class="dot"><svg><use href="#i-shield"/></svg></div><b>Integrity</b><span>Reused photos, EXIF, screens, AI images</span><em class="model">Fraud checks</em></div>
+        </div>
+      </div>
+      <div class="split">
+        <form id="inspect-form" class="card">
+          <div class="card-head"><h2>Inspection details</h2><span class="sub">Only the photo is required</span></div>
+          <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose an image to inspect, or drop one here">
+            <input id="file" type="file" accept="image/*" hidden>
+            <img id="preview" alt="Selected photo preview" hidden>
+            <span class="up-ico" id="drop-ico"><svg><use href="#i-upload"/></svg></span>
+            <div class="t1" id="drop-text">Drop a photo here or <u>browse</u></div>
+            <div class="t2" id="drop-sub">JPG, PNG or HEIC · one room per photo works best</div>
+          </div>
+          <div class="form-grid" style="margin-top:20px">
+            <label class="field">Room
+              <select id="room" name="room_type"><option value="">Auto-detect</option></select>
+            </label>
+            <label class="field">Component <span class="hint">optional</span>
+              <select id="component" name="component"><option value="">All visible components</option></select>
+            </label>
+            <label class="field">Property ID <span class="hint">optional</span>
+              <input id="property" name="property_id" placeholder="e.g. P001" autocomplete="off">
+            </label>
+            <label class="field">Property value <span class="hint">optional, for valuation impact</span>
+              <input id="value" name="property_value" type="number" min="0" step="any" inputmode="numeric" placeholder="e.g. 350000" autocomplete="off">
+            </label>
+            <label class="field full">High-resolution tiling
+              <select id="tiled" name="tiled">
+                <option value="off">Off — fastest</option>
+                <option value="auto">Auto — only very large images</option>
+                <option value="on">On — tiny defects, slower</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-foot">
+            <span class="muted">Usually 20–60 s. Results include a condition grade, repair-cost range and an underwriting decision.</span>
+            <button id="go" class="lg" type="submit" disabled><svg><use href="#i-scan"/></svg>Run inspection</button>
+          </div>
+        </form>
+        <div class="card">
+          <div class="card-head"><h2>Recent inspections</h2><span class="sub" id="hist-count"></span></div>
+          <div class="history-wrap"><ul id="history" class="history" aria-live="polite"><li class="muted">Loading…</li></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= WALKTHROUGHS ================= -->
+    <section class="view" id="view-walkthroughs" hidden>
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">Video → 3D</div>
+          <h1>Video walkthroughs</h1>
+          <p>Depth Anything 3 + OpenCV SLAM turn a phone video into a 3D model, floor plan and coverage map; the AI inspects keyframes and pins every finding in 3D.</p>
+        </div>
+      </div>
+      <div class="glegend" aria-label="Defect grades">
+        <span class="gl-title">Defect grade</span>
+        <span class="gchip gc-A"><span class="gb g-A">A</span>No defects</span>
+        <span class="gchip gc-B"><span class="gb g-B">B</span>Moderate defects</span>
+        <span class="gchip gc-C"><span class="gb g-C">C</span>Heavy defects &mdash; more work needed</span>
+        <span class="gchip gc-D"><span class="gb g-D">D</span>Severe defects &mdash; major repair</span>
+        <span class="gchip gc-E"><span class="gb g-E">E</span>Critical defects</span>
+      </div>
+      <div id="walk-run-slot"></div>
+      <div class="split">
+        <div class="wcards" id="walks" style="align-content:start"></div>
+        <form id="walk-form" class="card">
+          <div class="card-head"><h2>New walkthrough</h2></div>
+          <div id="walk-drop" class="drop" tabindex="0" role="button" aria-label="Choose a walkthrough video, or drop one here" style="min-height:160px">
+            <input id="walk-file" type="file" accept="video/*" hidden>
+            <span class="up-ico"><svg><use href="#i-video"/></svg></span>
+            <div class="t1" id="walk-drop-text">Drop a video here or <u>browse</u></div>
+            <div class="t2">Walk slowly, film every wall, floor and ceiling</div>
+          </div>
+          <label class="field" style="margin-top:16px">Property ID <span class="hint">optional</span>
+            <input id="walk-property" placeholder="e.g. P001" autocomplete="off">
+          </label>
+          <div class="field" style="margin-top:16px">Inspection mode
+            <div class="modes" role="radiogroup" aria-label="Inspection mode">
+              <label class="mode"><input type="radio" name="walk-mode" value="check"><span><b>Coverage check</b><small>A few minutes, no AI: what is covered and what to film again, while you are still on site</small></span></label>
+              <label class="mode"><input type="radio" name="walk-mode" value="lite"><span><b>Lite</b><small>Faster, lighter 3D build: 3 cm surface, 1 alignment pass, no preview videos</small></span></label>
+              <label class="mode"><input type="radio" name="walk-mode" value="advanced" checked><span><b>Advanced</b><small>Full-detail 3D: 1.5 cm surface, 2 alignment passes, preview videos</small></span></label>
+            </div>
+          </div>
+          <label class="field" style="margin-top:16px">Phone AR poses <span class="hint">optional · ARKit / ARCore JSON</span>
+            <input id="walk-poses" type="file" accept=".json,application/json">
+          </label>
+          <button id="walk-go" type="submit" disabled style="width:100%;margin-top:16px"><svg><use href="#i-cube"/></svg>Map &amp; inspect video</button>
+          <p class="muted small" id="walk-status" style="margin-top:12px">Builds a 3D model, floor plan and coverage map, then the AI inspects the keyframes. Lite and Advanced use the same AI models; Lite only builds the 3D model faster. Coverage check runs no AI. With phone AR poses the scale is measured instead of assumed.</p>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================= INSPECTION DETAIL ================= -->
+    <section class="view" id="view-inspection" hidden>
+      <div>
+        <div class="crumbs"><a href="#/dashboard">Inspections</a><span>/</span><span id="r-crumb">—</span></div>
+        <div class="hero">
+          <div style="min-width:0">
+            <h1 id="r-title">—</h1>
+            <div class="hero-meta" id="r-meta"></div>
+            <div class="hero-chips" id="r-chips"></div>
+          </div>
+          <div class="grade-panel" id="r-grade" hidden></div>
+        </div>
+      </div>
+      <div id="ins-run-slot"></div>
+      <div id="results" class="stack" hidden>
+        <div id="r-decision"></div>
+        <div class="split">
+          <div class="stack">
+            <div class="card">
+              <div class="card-head">
+                <div class="tabs viewer-tabs" role="tablist" aria-label="Image view">
+                  <button data-kind="annotated" class="on" type="button" role="tab">Annotated</button>
+                  <button data-kind="annotated_debug" type="button" role="tab">With rejected</button>
+                  <button data-kind="original" type="button" role="tab">Original</button>
+                </div>
+                <div class="actions">
+                  <a id="btn-report" class="btn ghost" target="_blank" rel="noopener"><svg><use href="#i-doc"/></svg>Report</a>
+                  <a id="btn-md" class="btn ghost" target="_blank" rel="noopener">Markdown</a>
+                  <button id="btn-json" class="ghost" type="button"><svg><use href="#i-code"/></svg>JSON</button>
+                </div>
+              </div>
+              <div id="quality" class="warn" hidden style="margin-bottom:12px"></div>
+              <div class="viewer-img"><img id="r-img" alt="Inspection photo with detected defects outlined"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2>Findings <span class="sub" id="issues-count"></span></h2>
+                <span class="sub">PaliGemma 2 boxes + Gemma 4 verification</span></div>
+              <div id="issues" class="issues"></div>
+            </div>
+            <div class="grid-2 comp-grid">
+              <div class="card">
+                <div class="card-head"><h2>Components</h2></div>
+                <div class="tbl-wrap boxed"><table class="tbl top"><thead><tr><th>Component</th><th>Visible condition</th><th>Status</th></tr></thead><tbody id="components"></tbody></table></div>
+              </div>
+              <div class="card">
+                <div class="card-head"><h2>Manual checks</h2><span class="sub">Never judged from a photo</span></div>
+                <ul id="manual" class="manual"></ul>
+                <h3 id="unk-h" class="sec-h" hidden>Unknown / unverified</h3>
+                <ul id="unknown" class="unknown"></ul>
+              </div>
+            </div>
+            <details id="json-box" class="card json"><summary>Structured JSON</summary><pre id="json"></pre></details>
+          </div>
+          <div class="stack">
+            <div class="card an-card" id="an-card">
+              <div class="card-head"><h2>Gemini analysis</h2><span class="ai-badge"><svg width="12" height="12"><use href="#i-spark"/></svg>Summary · causes · action plan</span></div>
+              <div id="analysis"></div>
+            </div>
+            <div class="card" id="risk-card" hidden>
+              <div class="card-head"><h2>Risk &amp; valuation</h2><span class="ai-badge">Risk engine</span></div>
+              <div id="risk" class="risk"></div>
+            </div>
+            <div class="card" id="integrity-card" hidden>
+              <div class="card-head"><h2>Evidence integrity</h2><svg width="18" height="18" style="color:var(--text-3)"><use href="#i-shield"/></svg></div>
+              <div id="integrity"></div>
+            </div>
+            <div class="card" id="ask-card">
+              <div class="card-head"><h2>Ask Gemini</h2><span class="ai-badge"><svg width="12" height="12"><use href="#i-spark"/></svg>Underwriting assistant</span></div>
+              <button id="btn-summary" type="button"><svg><use href="#i-spark"/></svg>Generate underwriter summary</button>
+              <div id="summary" class="md" hidden></div>
+              <div id="qa" class="qa"></div>
+              <div class="suggest" id="suggest">
+                <button type="button">Which finding drives the repair cost?</button>
+                <button type="button">What should the surveyor check on site?</button>
+                <button type="button">Is the evidence sufficient to proceed?</button>
+              </div>
+              <form id="ask-form" class="ask-form">
+                <input id="ask-q" placeholder="Ask about this inspection…" autocomplete="off" maxlength="500" aria-label="Question for Gemini">
+                <button id="ask-go" type="submit">Ask</button>
+              </form>
+              <div id="ask-err" class="error" hidden style="margin-top:10px"></div>
+            </div>
+          </div>
+        </div>
+        <p class="disclaimer" id="disclaimer"></p>
+      </div>
+    </section>
+
+    <!-- ================= SETTINGS ================= -->
+    <section class="view" id="view-settings" hidden>
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">System</div>
+          <h1>Models &amp; settings</h1>
+          <p>Gemini 3.8 Flash runs in Google's cloud; PaliGemma 2 and Gemma 4 E4B run on this PC's GPU; a rule engine with no AI makes the final call.</p>
+        </div>
+      </div>
+      <div class="split settings-split">
+        <form id="gem-form" class="card" autocomplete="off">
+          <div class="card-head"><h2><svg width="18" height="18"><use href="#i-key"/></svg>Gemini connection</h2><span id="gem-state" class="lvl">checking…</span></div>
+          <p class="muted small" style="margin-bottom:16px">Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+            (turn billing on: the free tier allows only about 20 requests a day). The key is saved only in <code id="gem-env">.env</code> on this PC.</p>
+          <label class="field">API key
+            <span class="key-row"><input id="gem-key" type="password" placeholder="Paste your Gemini API key" spellcheck="false" autocomplete="off">
+              <button id="gem-show" class="ghost" type="button" aria-label="Show or hide the key">Show</button></span>
+          </label>
+          <label class="field" style="margin-top:14px">Model
+            <input id="gem-model" placeholder="gemini-3.8-flash" spellcheck="false">
+          </label>
+          <div class="form-foot">
+            <span class="muted small" id="gem-msg"></span>
+            <span class="actions">
+              <button id="gem-test" class="ghost" type="button"><svg><use href="#i-spark"/></svg>Test</button>
+              <button id="gem-save" type="submit"><svg><use href="#i-check"/></svg>Save</button>
+            </span>
+          </div>
+        </form>
+        <div class="card">
+          <div class="card-head"><h2><svg width="18" height="18"><use href="#i-cpu"/></svg>This PC</h2></div>
+          <dl class="kv" id="sys-kv"></dl>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Who does what</h2><span class="sub">The final result always comes from the rule engine, not a model</span></div>
+        <div class="roles" id="roles"></div>
+      </div>
+    </section>
+
+    <!-- ================= RUNNING (moved into the active view by app.js) ================= -->
+    <div class="card" id="running" hidden>
+      <div class="run-card">
+        <div style="min-width:0">
+          <div class="run-head">
+            <div class="spinner" aria-hidden="true"></div>
+            <div style="min-width:0">
+              <h2><span id="run-title">Inspecting</span><span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></h2>
+              <div class="muted small"><span id="run-stage">Queued</span> · <span id="run-elapsed">0 s</span></div>
+            </div>
+          </div>
+          <div class="bar" id="run-bar"><span></span></div>
+          <div class="run-progress" id="run-progress" aria-live="polite"></div>
+          <div class="scan" id="run-scan" style="margin-top:16px">
+            <img id="run-img" alt="Photo being inspected">
+            <video id="run-vid" muted loop playsinline hidden></video>
+            <div class="scanline"></div>
+            <span class="scan-tag" id="scan-tag">AI analysing</span>
+          </div>
+          <pre id="run-log" class="run-log" hidden></pre>
+        </div>
+        <div>
+          <h3 class="sec-h" style="margin-top:0">Pipeline</h3>
+          <ol id="photo-steps" class="steps">
+            <li data-stage="queued"><span class="st">Queued<small>Waiting for a worker</small></span></li>
+            <li data-stage="scene"><span class="st">Room &amp; components<small>Gemini 3.8 Flash</small></span></li>
+            <li data-stage="localization"><span class="st">Locating defects<small>PaliGemma 2 · local GPU</small></span></li>
+            <li data-stage="verification"><span class="st">Verifying crops<small>Gemma 4 E4B · local GPU</small></span></li>
+            <li data-stage="reporting"><span class="st">Rule engine &amp; risk<small>Detected / needs review, grade, perils, cost</small></span></li>
+            <li data-stage="analysis"><span class="st">Gemini analysis &amp; report<small>Summary, causes, action plan</small></span></li>
+          </ol>
+          <ol id="walk-steps" class="steps" hidden>
+            <li data-step="upload"><span class="st">Uploading video<small>To the inspection server</small></span></li>
+            <li data-step="slam"><span class="st">3D engine<small>Depth Anything 3 + OpenCV SLAM (longest step)</small></span></li>
+            <li data-step="coverage"><span class="st">Coverage &amp; floor plan<small>What was seen at inspection quality</small></span></li>
+            <li data-step="ai"><span class="st">AI inspection of keyframes<small>Gemini scene · PaliGemma 2 boxes · Gemma 4 check</small></span></li>
+            <li data-step="render"><span class="st">3D models &amp; risk report<small>Findings pinned in 3D, live map video</small></span></li>
+          </ol>
+          <p class="run-note" id="run-note"></p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="/static/analysis.js?v=1"></script>
+<script src="/static/app.js?v=16"></script>
+</body>
+</html>

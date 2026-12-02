@@ -1,0 +1,39 @@
+/* Gemini analysis panel (index.html + walkthrough.html). Uses each page's colour tokens. */
+.an-card { position: relative; overflow: hidden; }
+.an-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570); }
+.an-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 3px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 14px; }
+.an-tabs button { flex: 1 1 auto; background: transparent; color: var(--text-2); border: 0; box-shadow: none; padding: 6px 10px; font-size: 13px; font-weight: 600; border-radius: 8px; }
+.an-tabs button:hover:not(:disabled) { background: var(--surface-3); color: var(--text); box-shadow: none; }
+.an-tabs button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.an-n { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-ink, var(--accent)); font-size: 11px; line-height: 18px; }
+.an-body { font-size: 13.5px; line-height: 1.6; color: var(--text-2); }
+.an-body p { margin: 4px 0 8px; }
+.an-body h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+.an-body ul { margin: 4px 0; padding-left: 18px; } .an-body li { margin: 3px 0; }
+.an-head { font-size: 15px; font-weight: 700; color: var(--text); line-height: 1.4; }
+.an-f { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: var(--surface-2); }
+.an-f-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; color: var(--text); }
+.an-f p { margin: 6px 0 0; }
+.an-k { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; font-size: 13px; }
+.an-k > span { color: var(--text-3); font-size: 12px; font-weight: 600; }
+.an-do { color: var(--text); }
+.an-do em { font-style: normal; font-size: 12px; color: var(--text-3); margin-left: 4px; }
+.an-urg { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; background: #667085; white-space: nowrap; }
+.an-urg.urgent { background: #d92d20; } .an-urg.soon { background: #e8590c; } .an-urg.plan { background: #2459e8; }
+.an-urg.monitor { background: #079455; } .an-urg.verify_first { background: #7c3aed; }
+ol.an-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+ol.an-plan li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+ol.an-plan b { color: var(--text); font-weight: 600; display: block; }
+ol.an-plan small { color: var(--text-3); font-size: 12px; }
+.an-pri { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff;
+  background: linear-gradient(135deg, #4285f4, #9b72cb); }
+.an-view { padding: 10px 0; border-bottom: 1px dashed var(--border); } .an-view:last-child { border-bottom: 0; }
+.an-view h4 { margin-top: 0; }
+.an-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
+.an-none { text-align: center; padding: 14px 6px; color: var(--text-3); font-size: 13px; }
+.an-none p { margin: 0 0 12px; }
+.an-empty { color: var(--text-3); }
+.an-err { color: var(--det-ink, #b42318); font-size: 13px; margin-top: 10px; }
+.an-gen.ghost { padding: 5px 12px; font-size: 13px; }
+@media (max-width: 600px) { .an-k { grid-template-columns: minmax(0, 1fr); gap: 0; } }

@@ -1,0 +1,26 @@
+# Python environments and caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local settings - holds the Gemini key (app/.env.example is the template)
+.env
+
+# Results and working files
+app/data/
+*.log
+
+# Large model files and binaries (not source code)
+app/models/
+app/bin/
+app/weights/
+detector/hf_cache/
+
+# Sample videos (one is larger than GitHub's 100 MB file limit)
+sample_videos/*
+!sample_videos/.gitkeep
+
+# Fine-tuned PaliGemma 2 adapter weights (shared on Google Drive, see README Step 3)
+detector/models/**/*.safetensors

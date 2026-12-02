@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photoreal 3D</title>
+<style>
+  :root { --bg: #eef2f8; --fg: #0e1626; --muted: #5b667c; --panel: rgba(255, 255, 255, .9); --accent: #2459e8; }   /* light look */
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #bar { position: fixed; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+         background: var(--panel); padding: 6px 8px; border-radius: 10px; max-width: calc(100% - 20px); backdrop-filter: blur(6px); z-index: 5; }
+  button { background: #fff; color: var(--fg); border: 1px solid #cdd3df; border-radius: 7px; padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #tl { width: 160px; accent-color: var(--accent); }
+  .sep { width: 1px; height: 20px; background: #cdd3df; margin: 0 2px; }
+  #status { color: var(--muted); font-size: 12px; padding: 0 4px; }
+  #help { position: fixed; left: 10px; bottom: 10px; color: var(--muted); background: var(--panel); padding: 5px 10px; border-radius: 8px; font-size: 12px; z-index: 5; max-width: calc(100% - 20px); }
+  #pins { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+  .pin { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 4px; box-sizing: border-box; border-radius: 11px;
+         border: 2px solid #fff; color: #fff; font: 700 12px/18px system-ui, sans-serif; text-align: center; pointer-events: auto; cursor: pointer;
+         background: #1570ef; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .pin.DETECTED { background: #d92d20; } .pin.NEEDS_REVIEW { background: #dc6803; }
+  .pin.sel { outline: 3px solid #fff; z-index: 2; }
+  .pin .tip { display: none; position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); white-space: nowrap; background: rgba(11,13,18,.9);
+              padding: 3px 8px; border-radius: 6px; font-weight: 500; }
+  .pin:hover .tip, .pin.sel .tip { display: block; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/",
+    "@sparkjsdev/spark": "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.3.1/dist/spark.module.js" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <button id="m-orbit" class="on" title="The room from outside, ceiling removed">Dollhouse</button>
+  <button id="m-look" title="Stand in the room and look in every direction">Look around</button>
+  <button id="m-top" title="Straight from above, ceiling removed">Top</button>
+  <button id="m-path" title="Follow the camera of the video">Replay walk</button>
+  <input id="tl" type="range" min="0" max="1" step="1" value="0" title="Stand where the camera stood: slide along the walk">
+  <span class="sep"></span>
+  <button id="b-photo" class="on" title="Show the real HD video frame where the camera stood">Real photo</button>
+  <button id="b-path" title="The path the camera walked">Camera path</button>
+  <button id="b-cov" title="Surfaces the video did not show well enough to inspect">Coverage gaps</button>
+  <span id="status">loading the 3D scene ...</span>
+</div>
+<div id="pins"></div>
+<div id="help"></div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import * as SPARK from "@sparkjsdev/spark";
+
+const qs = new URLSearchParams(location.search);
+const plyUrl = qs.get("ply") || "scene.ply";
+const camUrl = qs.get("cams") || "cameras.json";
+const findingsUrl = qs.get("findings") || "../../walkthrough.json";   // slam/splat/ inside a walkthrough folder
+const $ = (id) => document.getElementById(id);
+const status = $("status");
+const HELP = {
+  look: "drag = look around · slider = stand where the camera stood (real HD photo) · wheel / W S = walk · A D = sideways · double-click = step there",
+  orbit: "drag = turn the room · right-drag = move · wheel = zoom · ceiling and the walls in front removed to see inside",
+  top: "right-drag = move · wheel = zoom · ceiling removed",
+  path: "the walk of the video, real HD frames inside the 3D scene · press Replay walk again to stop and look around" };
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: qs.has("shot") });
+renderer.localClippingEnabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef2f8);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 200);
+scene.add(new SPARK.SparkRenderer({ renderer }));
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true; orbit.enabled = false; orbit.maxPolarAngle = Math.PI * 0.49;
+
+// HD model (bake_hd.py): walls, floor and ceiling are real meshes textured with the HD video frames, the splat
+// holds the furniture and everything else. Without hd.json the splat alone is shown.
+const hd = qs.get("hd") === "0" || qs.has("ply") ? null : await fetch("hd.json").then((r) => r.ok ? r.json() : null).catch(() => null);
+const splat = new SPARK.SplatMesh({ url: hd ? hd.ply : plyUrl });
+scene.add(splat);
+const hdCeil = [];
+if (hd) new GLTFLoader().load(hd.mesh, (g) => {
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const map = o.material.map;
+    if (map) { map.anisotropy = renderer.capabilities.getMaxAnisotropy(); map.needsUpdate = true; }
+    o.material = new THREE.MeshBasicMaterial({ map, side: THREE.FrontSide });      // a wall seen from behind is not drawn
+    let n = o, ceil = false; while (n) { if ((n.name || "").includes("ceiling")) ceil = true; n = n.parent; }
+    if (ceil) { hdCeil.push(o); o.visible = !orbit.enabled; }
+  });
+  scene.add(g.scene);
+}, undefined, (e) => console.warn("HD surfaces not available", e));
+
+// ---- ceiling cut for the views from outside: a box that deletes every splat above the cut height
+let cut = null, cutBox = null;
+function buildCut() {
+  try {
+    cut = new SPARK.SplatEdit({ rgbaBlendMode: SPARK.SplatEditRgbaBlendMode.MULTIPLY, softEdge: 0.02 });
+    cutBox = new SPARK.SplatEditSdf({ type: SPARK.SplatEditSdfType.BOX, opacity: 0 });
+    cutBox.scale.set(200, 50, 200);
+    cut.add(cutBox);
+  } catch (e) { cut = null; console.warn("ceiling cut not available", e); }
+}
+function setCut(on) {
+  if (!cut) return;
+  if (on) { cutBox.position.set(room.cx, room.ceil - 0.22 + 50, room.cz); if (!cut.parent) scene.add(cut); }
+  else if (cut.parent) scene.remove(cut);
+}
+// ---- dollhouse: the walls between the camera and the room are hidden (their back side is not what the
+// video saw), so the inside is always in view. One box per wall of the room model + the four closing sides.
+const slabs = [];
+function buildSlabs(walls, lo, hi) {
+  if (!cut || slabs.length) return;
+  const add = (axis, offset, sign, t0, t1, inner, outer) => {
+    const b = new SPARK.SplatEditSdf({ type: SPARK.SplatEditSdfType.BOX, opacity: 1 });
+    const c = offset - sign * (outer - inner) / 2, half = (inner + outer) / 2, mid = (t0 + t1) / 2, len = (t1 - t0) / 2 + 0.12;
+    if (axis === 0) { b.position.set(c, 0, mid); b.scale.set(half, 50, len); } else { b.position.set(mid, 0, c); b.scale.set(len, 50, half); }
+    cut.add(b); slabs.push({ b, axis, offset, sign });
+  };
+  try {
+    for (const w of walls || []) { const o = w.axis === 0 ? 2 : 0; add(w.axis, w.offset, w.sign, w.lo[o], w.hi[o], 0.10, 0.12); }
+    for (const axis of [0, 2]) { const o = axis === 0 ? 2 : 0;
+      add(axis, lo[axis] - 0.3, 1, lo[o] - 1, hi[o] + 1, 0.15, 0.3); add(axis, hi[axis] + 0.3, -1, lo[o] - 1, hi[o] + 1, 0.15, 0.3); }
+  } catch (e) { console.warn("wall hiding not available", e); }
+}
+function updateSlabs() {
+  const on = mode === "orbit";
+  for (const s of slabs) {
+    const behind = s.sign * ((s.axis === 0 ? camera.position.x : camera.position.z) - s.offset) < -0.05;
+    s.b.opacity = on && behind ? 0 : 1;
+  }
+}
+
+// ---- room + cameras. Engine cameras: c2w in the model frame (y up), OpenCV axes -> three.js (y up, z back)
+let cams = [];
+const room = { cx: 0, cz: 0, ceil: 2.5, size: 6, lo: null, hi: null };
+const flip = new THREE.Matrix4().makeScale(1, -1, -1);
+function poseOf(c) {
+  const m = new THREE.Matrix4().fromArray(c.c2w.flat()).transpose().multiply(flip);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  m.decompose(p, q, s);
+  return { p, q, fwd: new THREE.Vector3(0, 0, -1).applyQuaternion(q) };
+}
+
+// ---- real photo: the HD video frame of the nearest camera hangs in the scene exactly where that camera saw it,
+// so standing where the camera stood shows the real picture; the 3D scene continues around it.
+let frames = null, poses = [], imgSize = [960, 540], photoIdx = -1, photoWant = -1;
+const show = { photo: qs.get("photo") !== "0", path: qs.get("path") === "1", cov: qs.get("cov") === "1" };
+const texCache = new Map(), texLoader = new THREE.TextureLoader();
+const photoMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
+  uniforms: { map: { value: null }, opacity: { value: 0 }, feather: { value: 0.05 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform sampler2D map; uniform float opacity, feather; varying vec2 vUv;
+    void main(){ vec2 e = smoothstep(vec2(0.0), vec2(feather), min(vUv, 1.0 - vUv));
+      gl_FragColor = vec4(texture2D(map, vUv).rgb, opacity * e.x * e.y); }` });
+const photo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), photoMat);
+photo.renderOrder = 20; photo.visible = false; photo.frustumCulled = false; scene.add(photo);
+function frameTex(i) {
+  let t = texCache.get(i);
+  if (!t) {
+    t = { tex: null };
+    texCache.set(i, t);
+    texLoader.load(`frames/${String(i).padStart(4, "0")}.jpg`, (x) => { x.generateMipmaps = false; x.minFilter = THREE.LinearFilter; t.tex = x; });
+    if (texCache.size > 40) { const k = texCache.keys().next().value; const o = texCache.get(k); if (o.tex) o.tex.dispose(); texCache.delete(k); }
+  }
+  return t.tex;
+}
+const fwdNow = new THREE.Vector3();
+function updatePhoto(dt) {
+  let best = -1, bs = 1e9, bd = 0;
+  if (frames && show.photo && (mode === "look" || mode === "path")) {
+    camera.getWorldDirection(fwdNow);
+    for (let i = 0; i < poses.length && i < frames.count; i++) {
+      const d = poses[i].p.distanceTo(camera.position); if (d > 0.5) continue;
+      const a = Math.acos(Math.max(-1, Math.min(1, fwdNow.dot(poses[i].fwd)))); if (a > 0.75) continue;
+      const s = d / 0.25 + a / 0.5 - (i === photoWant ? 0.2 : 0);
+      if (s < bs) { bs = s; best = i; bd = d; }
+    }
+  }
+  photoWant = best;
+  let target = 0;
+  if (best >= 0) {
+    const tex = frameTex(best);
+    for (const k of [1, 2, 3]) if (mode === "path" && best + k < frames.count) frameTex(best + k);
+    if (tex && photoIdx !== best) {
+      const P = poses[best], K = cams[best].K, dist = frames.distance_m[best] || 2.5;
+      photoIdx = best; photoMat.uniforms.map.value = tex;
+      photo.position.copy(P.p).addScaledVector(P.fwd, dist); photo.quaternion.copy(P.q);
+      photo.scale.set(dist * (imgSize[0] / 2) / K[0][0], dist * (imgSize[1] / 2) / K[1][1], 1);
+    }
+    if (photoIdx === best) target = 1 - Math.min(1, Math.max(0, (bd - 0.2) / 0.3));
+    else if (photoIdx >= 0) target = photoMat.uniforms.opacity.value;      // keep the last photo until the next has loaded
+  }
+  const o = photoMat.uniforms.opacity;
+  o.value += (target - o.value) * Math.min(1, 10 * dt);
+  photo.visible = o.value > 0.01;
+}
+
+// ---- camera path and coverage gaps (drawn over the scene)
+let pathLine = null, gaps = null;
+const ceilClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 2.3);
+function buildPath() {
+  if (pathLine || !poses.length) return;
+  pathLine = new THREE.Group();
+  const pts = poses.map((P) => P.p);
+  const mat = new THREE.LineBasicMaterial({ color: 0x1570ef, depthTest: false, transparent: true });
+  const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat); ln.renderOrder = 15; pathLine.add(ln);
+  for (const [P, col] of [[pts[0], 0x32d583], [pts[pts.length - 1], 0xf04438]]) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true }));
+    m.position.copy(P); m.renderOrder = 16; pathLine.add(m);
+  }
+  for (let i = 0; i < poses.length; i += 12) {            // small arrows: where the camera looked
+    const a = new THREE.ArrowHelper(poses[i].fwd, poses[i].p, 0.3, 0x35d0ff, 0.1, 0.06);
+    a.traverse((o) => { if (o.material) { o.material.depthTest = false; o.material.transparent = true; } o.renderOrder = 15; });
+    pathLine.add(a);
+  }
+  scene.add(pathLine);
+}
+function buildGaps(url) {
+  if (gaps || !url) return;
+  gaps = new THREE.Group(); scene.add(gaps);
+  new GLTFLoader().load(url, (g) => {
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      let n = o, hit = false; while (n) { if ((n.name || "").includes("inspection_gaps")) hit = true; n = n.parent; }
+      if (!hit) return;
+      const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ color: o.material.color || 0xff4d4f, map: o.material.map || null,
+        vertexColors: !!o.geometry.attributes.color, transparent: true, opacity: 0.6, depthTest: false, side: THREE.DoubleSide, clippingPlanes: [ceilClip] }));
+      m.applyMatrix4(o.matrixWorld); m.renderOrder = 14; gaps.add(m);
+    });
+  }, undefined, (e) => console.warn("coverage gaps not available", e));
+}
+let gapsUrl = null;
+function applyShow() {
+  for (const k of ["photo", "path", "cov"]) $("b-" + k).classList.toggle("on", show[k]);
+  if (show.path) buildPath();
+  if (show.cov) buildGaps(gapsUrl);
+  if (pathLine) pathLine.visible = show.path && (mode === "orbit" || mode === "top");     // not in front of the lens when inside
+  if (gaps) gaps.visible = show.cov;
+}
+for (const k of ["photo", "path", "cov"]) $("b-" + k).onclick = () => { show[k] = !show[k]; applyShow(); };
+
+// ---- look-around state: a person standing at `eye`, head turned by yaw / pitch
+const eye = new THREE.Vector3(0, 1.5, 0);
+let yaw = 0, pitch = 0, goal = null;
+function applyLook() {
+  camera.position.copy(eye);
+  camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"));
+}
+function lookFrom(p, fwd, exact) {
+  eye.copy(p); yaw = Math.atan2(-fwd.x, -fwd.z); pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y))) * (exact ? 1 : 0.5); goal = null;
+}
+function station(i) {            // stand exactly where camera i stood
+  if (!poses.length) return;
+  i = Math.max(0, Math.min(poses.length - 1, i | 0));
+  if (mode !== "look") setMode("look");
+  lookFrom(poses[i].p, poses[i].fwd, true); $("tl").value = i;
+}
+function clampEye(v) {
+  if (room.lo) { v.x = Math.max(room.lo[0] + 0.25, Math.min(room.hi[0] - 0.25, v.x)); v.z = Math.max(room.lo[2] + 0.25, Math.min(room.hi[2] - 0.25, v.z)); }
+  v.y = Math.max(0.4, Math.min(room.ceil - 0.25, v.y));
+  return v;
+}
+function walk(forward, side) {
+  const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  clampEye(eye.addScaledVector(f, forward).addScaledVector(r, side)); goal = null;
+}
+
+let mode = "look", playing = -1;
+function setMode(m) {
+  mode = m; playing = m === "path" ? 0 : -1;
+  for (const k of ["look", "orbit", "top", "path"]) $("m-" + k).classList.toggle("on", k === m);
+  $("help").textContent = HELP[m];
+  orbit.enabled = m === "orbit" || m === "top";
+  orbit.enableRotate = m === "orbit";
+  setCut(orbit.enabled);
+  for (const o of hdCeil) o.visible = !orbit.enabled;
+  camera.fov = m === "look" ? 70 : m === "path" && cams.length ? Math.min(80, 2 * Math.atan(imgSize[1] / 2 / cams[0].K[1][1]) * 180 / Math.PI) : 50;
+  ceilClip.constant = orbit.enabled ? room.ceil - 0.25 : 1e3;
+  if (m === "orbit") {
+    orbit.target.set(room.cx, 0.8, room.cz);
+    camera.position.set(room.cx + room.size * 0.75, room.size * 1.0, room.cz + room.size * 0.75);
+  } else if (m === "top") {
+    orbit.target.set(room.cx, 0, room.cz);
+    camera.position.set(room.cx, room.size * 1.5 + 2, room.cz + 0.01);
+  } else if (m === "look") {
+    if (cams.length && !room.started) { room.started = true; station(cams.length >> 1); }
+    applyLook();
+  }
+  camera.updateProjectionMatrix();
+}
+$("m-look").onclick = () => setMode("look");
+$("m-orbit").onclick = () => setMode("orbit");
+$("m-top").onclick = () => setMode("top");
+$("m-path").onclick = () => { if (mode === "path") setMode("look"); else { const i = +$("tl").value; setMode("path"); playing = i < cams.length - 2 ? i : 0; } };
+$("tl").oninput = () => station(+$("tl").value);
+
+// ---- pointer / keys for the look-around mode
+const el = renderer.domElement;
+let drag = null;
+el.addEventListener("pointerdown", (e) => { if (mode === "look") { drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); } });
+el.addEventListener("pointermove", (e) => {
+  if (!drag || mode !== "look") return;
+  const k = (camera.fov * Math.PI / 180) / innerHeight;             // the scene follows the finger
+  yaw += (e.clientX - drag.x) * k; pitch += (e.clientY - drag.y) * k;
+  pitch = Math.max(-1.45, Math.min(1.45, pitch));
+  drag = { x: e.clientX, y: e.clientY };
+});
+el.addEventListener("pointerup", () => { drag = null; });
+el.addEventListener("wheel", (e) => { if (mode === "look") { e.preventDefault(); walk(-Math.sign(e.deltaY) * 0.3, 0); } }, { passive: false });
+el.addEventListener("dblclick", (e) => {
+  if (mode !== "look") return;
+  const d = new THREE.Vector3((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1, 0.5).unproject(camera).sub(eye).normalize();
+  goal = clampEye(eye.clone().addScaledVector(new THREE.Vector3(d.x, 0, d.z).normalize(), 1.2));
+});
+const keys = new Set();
+addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()));
+addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+
+// ---- finding pins (numbered, same numbers as the page) drawn over the canvas
+let findings = [], selected = null;
+const pinPos = (f) => (Array.isArray(f.tip) && f.tip.length === 3) ? f.tip : f.xyz;
+fetch(findingsUrl).then((r) => r.ok ? r.json() : null).then((w) => {
+  if (w && w.files && w.files.glb_gaps) { gapsUrl = new URL(w.files.glb_gaps, new URL(findingsUrl, location.href)).href; applyShow(); }
+  if (!w || !Array.isArray(w.findings)) return;
+  for (const f of w.findings) {
+    const p = f.xyz || pinPos(f); if (!p) continue;
+    const b = document.createElement("div");
+    b.className = "pin " + (f.state || "");
+    b.innerHTML = `${f.n}<span class="tip"></span>`;
+    b.querySelector(".tip").textContent = `${f.component || ""} · ${f.defect || ""}`;
+    b.onclick = () => { focus(f.n); parent !== window && parent.postMessage({ type: "splat-finding", n: f.n }, "*"); };
+    $("pins").appendChild(b);
+    findings.push({ f, el: b, p: new THREE.Vector3(...p) });
+  }
+  if (qs.get("finding")) ready.then(() => focus(+qs.get("finding")));       // ?finding=2 opens on that finding
+}).catch(() => {});
+function focus(n) {
+  const it = findings.find((x) => x.f.n === n); if (!it) return;
+  selected = n;
+  findings.forEach((x) => x.el.classList.toggle("sel", x.f.n === n));
+  const nr = new THREE.Vector3(...(it.f.normal || [0, 0, 1]));
+  nr.y = 0; if (nr.lengthSq() < 1e-4) nr.set(0, 0, 1); nr.normalize();
+  // Stand where the video camera stood when it saw this defect: there the real HD frame is shown and the 3D
+  // scene is sharpest (a made-up viewpoint in front of the wall looks smeared). The camera is the finding's own
+  // SLAM frame, or else the camera that looks most directly at the spot from 0.6-4 m.
+  let cam = Number.isInteger(it.f.frame) && poses[it.f.frame] ? it.f.frame : -1;
+  if (cam < 0) {
+    let bs = 0.6;
+    for (let i = 0; i < poses.length; i++) {
+      const d = it.p.clone().sub(poses[i].p), L = d.length(); if (L < 0.6 || L > 4) continue;
+      const s = d.normalize().dot(poses[i].fwd) - 0.05 * L;
+      if (s > bs) { bs = s; cam = i; }
+    }
+  }
+  if (cam >= 0) { show.photo = true; applyShow(); station(cam); return; }
+  if (mode !== "look") setMode("look");
+  const from = clampEye(it.p.clone().addScaledVector(nr, 1.6).setY(Math.max(1.2, Math.min(1.6, it.p.y + 0.2))));
+  lookFrom(from, it.p.clone().sub(from).normalize());
+  pitch = Math.asin(Math.max(-1, Math.min(1, it.p.clone().sub(from).normalize().y)));
+}
+addEventListener("message", (e) => {
+  if (!e.data) return;
+  if (e.data.type === "focus-finding") focus(e.data.n);
+  if (e.data.type === "view") ready.then(() => {            // the page's tabs: Full model / Walk inside / Coverage gaps
+    for (const k of ["photo", "path", "cov"]) if (k in e.data) show[k] = !!e.data[k];
+    applyShow();
+    if (e.data.mode === "path") { setMode("path"); playing = 0; } else if (e.data.mode && e.data.mode !== mode) setMode(e.data.mode);
+  });
+});
+const v3 = new THREE.Vector3();
+function drawPins() {
+  for (const it of findings) {
+    v3.copy(it.p).project(camera);
+    const vis = v3.z > -1 && v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05;
+    it.el.style.display = vis ? "" : "none";
+    if (vis) { it.el.style.left = `${(v3.x + 1) / 2 * innerWidth}px`; it.el.style.top = `${(1 - v3.y) / 2 * innerHeight}px`; }
+  }
+}
+
+// ---- load
+buildCut();
+const ready = Promise.all([
+  splat.initialized.then(() => { status.textContent = ""; }).catch((e) => { status.textContent = "could not load the 3D scene: " + e; }),
+  fetch(camUrl).then((r) => r.json()).then((j) => {
+    cams = j.frames; poses = cams.map(poseOf); if (j.image_size) imgSize = j.image_size;
+    $("tl").max = cams.length - 1; $("tl").value = cams.length >> 1;
+    const b = new THREE.Box3(); cams.forEach((c) => b.expandByPoint(poseOf(c).p));
+    const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    Object.assign(room, { cx: c.x, cz: c.z, size: Math.max(4, s.x, s.z) + 2, ceil: b.max.y + 0.9 });
+  }).catch(() => {}),
+  fetch("eval.json").then((r) => r.ok ? r.json() : null).then((ev) => {
+    const rb = ev && ev.finish && ev.finish.room_bounds; if (!rb) return;
+    room.lo = rb[0]; room.hi = rb[1];
+    buildSlabs(ev.finish.walls, rb[0], rb[1]);
+    Object.assign(room, { cx: (rb[0][0] + rb[1][0]) / 2, cz: (rb[0][2] + rb[1][2]) / 2, ceil: rb[1][1],
+                          size: Math.max(rb[1][0] - rb[0][0], rb[1][2] - rb[0][2]) });
+  }).catch(() => {}),
+  fetch("frames.json").then((r) => r.ok ? r.json() : null).then((j) => { if (j && j.count) frames = j; else $("b-photo").hidden = true; }).catch(() => { $("b-photo").hidden = true; }),
+]).then(() => { applyShow(); setMode(qs.get("mode") || "orbit"); if (qs.has("at")) station(+qs.get("at")); });
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+let last = performance.now();
+renderer.setAnimationLoop((t) => {
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (mode === "path" && cams.length) {
+    playing += dt * 10;                                   // the engine samples ~10 frames per second of video
+    const i = Math.floor(playing);
+    $("tl").value = Math.min(i, cams.length - 1);
+    if (i >= cams.length - 1) station(cams.length - 1);
+    else {
+      const a = poses[i], b = poses[i + 1], u = playing - i;
+      camera.position.lerpVectors(a.p, b.p, u);
+      camera.quaternion.slerpQuaternions(a.q, b.q, u);
+      lookFrom(camera.position, new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), true);
+    }
+  } else if (mode === "look") {
+    const sp = 1.4 * dt;
+    if (keys.has("w") || keys.has("arrowup")) walk(sp, 0);
+    if (keys.has("s") || keys.has("arrowdown")) walk(-sp, 0);
+    if (keys.has("a")) walk(0, -sp);
+    if (keys.has("d")) walk(0, sp);
+    if (keys.has("arrowleft")) yaw += 1.2 * dt;
+    if (keys.has("arrowright")) yaw -= 1.2 * dt;
+    if (goal) { eye.lerp(goal, Math.min(1, 6 * dt)); if (eye.distanceTo(goal) < 0.02) goal = null; }
+    applyLook();
+  } else orbit.update();
+  updateSlabs();
+  updatePhoto(dt);
+  if (pathLine) pathLine.visible = show.path && orbit.enabled;
+  renderer.render(scene, camera);
+  drawPins();
+});
+</script>
+</body>
+</html>
